@@ -2257,10 +2257,17 @@ function WelcomeScreen({ onStart, onLogin }) {
           J'ai déjà un compte
         </button>
       </div>
+      {/* Same labels and sources as canymo.com */}
       <div className="stats" style={{marginTop:40}}>
-        <div><div className="sn">59%</div><div className="sl">des chiens en surpoids</div></div>
-        <div><div className="sn">200+</div><div className="sl">races supportées</div></div>
-        <div><div className="sn">2,5 ans</div><div className="sl">de vie gagnés</div></div>
+        <div style={{maxWidth:150}}><div className="sn">59%</div><div className="sl">des chiens examinés par un vétérinaire aux États-Unis sont en surpoids (APOP, 2022)</div></div>
+        <div style={{maxWidth:150}}><div className="sn">Toutes</div><div className="sl">les races sont prises en charge, y compris les croisés</div></div>
+        <div style={{maxWidth:150}}><div className="sn">2,5 ans</div><div className="sl">d'espérance de vie en moins, au maximum, pour un chien en surpoids (Univ. de Liverpool, 2019)</div></div>
+      </div>
+      <div style={{fontSize:10,color:"var(--ts)",marginTop:-16,lineHeight:1.6}}>
+        Sources :{" "}
+        <a href="https://petobesityprevention.org/2022-state-of-pet-obesity-report-summary" target="_blank" rel="noopener noreferrer" style={{color:"inherit",textDecoration:"underline"}}>APOP (2022)</a>
+        {" · "}
+        <a href="https://news.liverpool.ac.uk/2019/01/03/research-reveals-overweight-dogs-may-live-shorter-lives/" target="_blank" rel="noopener noreferrer" style={{color:"inherit",textDecoration:"underline"}}>Université de Liverpool (2019)</a>
       </div>
     </div>
   );
