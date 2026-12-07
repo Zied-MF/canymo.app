@@ -35,30 +35,6 @@ const GOALS=[
 const DAYS=["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
 const DAYS_SHORT=["L","M","M","J","V","S","D"];
 
-// ─── ADMIN WHITELIST ────────────────────────────────────────────────────────
-const ADMIN_EMAILS = [
-  'zieed.fekih@gmail.com',
-  'zied.fekih@hotmail.com',
-];
-const checkIsPro = async (userId, userEmail) => {
-  // 1. Admin whitelist
-  if (userEmail && ADMIN_EMAILS.includes(userEmail)) return { isPro: true, reason: 'admin' };
-  // 2. Early adopter (30 premiers inscrits, 6 mois gratuits)
-  const { data: profile } = await supabase
-    .from('profiles').select('is_early_adopter, signup_number, created_at').eq('id', userId).single();
-  if (profile?.is_early_adopter) {
-    const expiresAt = new Date(profile.created_at);
-    expiresAt.setMonth(expiresAt.getMonth() + 6);
-    if (new Date() < expiresAt) {
-      return { isPro: true, reason: 'early_adopter', expiresAt, signupNumber: profile.signup_number };
-    }
-  }
-  // 3. Subscription active
-  const { data: sub } = await supabase
-    .from('subscriptions').select('status,plan').eq('user_id', userId).single();
-  if (sub?.status === 'active' && sub?.plan === 'pro') return { isPro: true, reason: 'subscription' };
-  return { isPro: false };
-};
 
 // ─── STYLES ─────────────────────────────────────────────────────────────────
 const CSS = `
@@ -284,21 +260,6 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;heigh
 .install-step-num{width:24px;height:24px;border-radius:50%;background:#2D6444;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px}
 .install-modal-close{width:100%;background:#F0E6D3;border:none;border-radius:10px;padding:13px;font-size:15px;font-weight:700;color:#1C3D2A;cursor:pointer;margin-top:8px}
 
-/* PAYWALL */
-.paywall-wrap{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:24px}
-.paywall-blur{position:fixed;inset:0;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);background:rgba(0,0,0,.45)}
-.paywall-card{position:relative;z-index:1;background:#FFFAF4;border-radius:16px;padding:28px 24px;max-width:400px;width:100%;box-shadow:0 8px 40px rgba(0,0,0,.18);text-align:center}
-.paywall-icon{font-size:36px;margin-bottom:12px}
-.paywall-title{font-family:'Fraunces',serif;font-size:22px;font-weight:900;color:#1C3D2A;margin-bottom:8px}
-.paywall-sub{font-size:14px;color:#4A3728;margin-bottom:20px;line-height:1.5}
-.paywall-list{text-align:left;background:#fff;border:1.5px solid #E5E7EB;border-radius:12px;padding:14px 16px;margin-bottom:20px;display:flex;flex-direction:column;gap:8px}
-.paywall-list li{list-style:none;font-size:14px;color:#1A1209;line-height:1.4}
-.paywall-cta{width:100%;background:#2D6444;color:#fff;border:none;border-radius:12px;padding:15px;font-size:16px;font-weight:700;cursor:pointer;margin-bottom:8px;transition:background .2s}
-.paywall-cta:hover{background:#1C3D2A}
-.paywall-hint{font-size:12px;color:#6B7280;margin-bottom:16px}
-.paywall-skip{background:none;border:none;color:#9A8070;font-size:13px;cursor:pointer;text-decoration:underline;padding:4px}
-.paywall-skip:hover{color:#4A3728}
-.pro-badge{display:inline-block;background:#2D6444;color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px;margin-left:6px;vertical-align:middle;letter-spacing:.5px}
 
 /* DOG SELECT SCREEN */
 .dog-select{max-width:480px;margin:0 auto;padding:40px 22px 32px}
@@ -855,13 +816,12 @@ function ActivityBlocks({ text }) {
 }
 
 // ─── TAB: PROGRAMME ───────────────────────────────────────────────────────
-function TabProgramme({ plan, profile, done, onToggle, onHardWeek, isPro, onPaywall }) {
+function TabProgramme({ plan, profile, done, onToggle, onHardWeek }) {
   const todayIdx = new Date().getDay();
   const dayIdx = todayIdx === 0 ? 6 : todayIdx - 1;
   const [selectedDay, setSelectedDay] = useState(dayIdx);
 
   const handleSelectDay = (i) => {
-    if (!isPro && i > 0) { onPaywall && onPaywall(); return; }
     setSelectedDay(i);
   };
 
@@ -883,7 +843,7 @@ function TabProgramme({ plan, profile, done, onToggle, onHardWeek, isPro, onPayw
           return (
             <button key={i} className={cls} onClick={()=>handleSelectDay(i)}>
               <span className="dc-lbl">{d}</span>
-              <span className="dc-num">{!isPro && i > 0 ? "🔒" : isRest ? "💤" : i+1}</span>
+              <span className="dc-num">{isRest ? "💤" : i+1}</span>
               {isDone && <span className="dc-dot"/>}
             </button>
           );
@@ -1755,39 +1715,12 @@ function Onboarding({ onComplete, existingDogs = [], user = null }) {
 }
 
 // ─── PAYWALL OVERLAY ────────────────────────────────────────────────────────
-function PaywallOverlay({ dogName, onClose }) {
-  return (
-    <div className="paywall-wrap">
-      <div className="paywall-blur" onClick={onClose}/>
-      <div className="paywall-card">
-        <div className="paywall-icon">✨</div>
-        <div className="paywall-title">Débloquez tout le programme</div>
-        <div className="paywall-sub">Accédez au programme complet de {dogName} et à tous les outils de suivi</div>
-        <ul className="paywall-list">
-          <li>✅ Programme personnalisé 7j/7</li>
-          <li>✅ Suivi nutritionnel complet</li>
-          <li>✅ Conseils adaptés à la race</li>
-          <li>✅ Historique et bilan de progression</li>
-          <li>✅ Fiches vétérinaires</li>
-        </ul>
-        <button className="paywall-cta" onClick={()=>{ console.log("Rediriger vers Stripe Checkout"); }}>
-          Passer à Pro — 5,99€/mois
-        </button>
-        <div className="paywall-hint">Annulable à tout moment</div>
-        <button className="paywall-skip" onClick={onClose}>Non merci, continuer en gratuit</button>
-      </div>
-    </div>
-  );
-}
-
 // ─── DASHBOARD ─────────────────────────────────────────────────────────────
 function Dashboard({ dogId, profile, plan, onSwitchDog, onDeleteDog, onAddDog, onPlanUpdate, user, onAccount }) {
   const [tab, setTab] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [userName, setUserName] = useState("");
-  const [isPro, setIsPro] = useState(false);
-  const [paywallOpen, setPaywallOpen] = useState(false);
   const [done, setDone] = useState({});
   const [weights, setWeights] = useState([{date: today(), weight: profile.weight || 0}]);
   const [photos, setPhotos] = useState({});
@@ -1825,7 +1758,6 @@ function Dashboard({ dogId, profile, plan, onSwitchDog, onDeleteDog, onAddDog, o
 
   useEffect(()=>{
     if (!user) return;
-    checkIsPro(user.id, user.email).then(result=>{ setIsPro(result.isPro); });
   },[user]);
 
   useEffect(()=>{
@@ -1932,21 +1864,16 @@ Réponds UNIQUEMENT en JSON :
   const tabs=[
     {k:null,  icon:"🏠",label:"Accueil"},
     {k:"programme",icon:"🏃",label:"Programme"},
-    {k:"nutrition",icon:"🍗",label:"Nutrition", pro:true},
-    {k:"conseils", icon:"🧬",label:"Conseil",   pro:true},
-    {k:"suivi",    icon:"📊",label:"Suivi",     pro:true},
-    {k:"bilan",    icon:"🏆",label:"Bilan",     pro:true},
-    {k:"veto",     icon:"🏥",label:"Véto",      pro:true},
+    {k:"nutrition",icon:"🍗",label:"Nutrition"},
+    {k:"conseils", icon:"🧬",label:"Conseil"},
+    {k:"suivi",    icon:"📊",label:"Suivi"},
+    {k:"bilan",    icon:"🏆",label:"Bilan"},
+    {k:"veto",     icon:"🏥",label:"Véto"},
   ];
-
-  const PRO_TABS = new Set(["nutrition","conseils","suivi","bilan","veto"]);
 
   const openDrawer  = () => setDrawerOpen(true);
   const closeDrawer = () => setDrawerOpen(false);
   const selectTab   = (k) => {
-    if (!isPro && k !== null && k !== "programme" && PRO_TABS.has(k)) {
-      setPaywallOpen(true); closeDrawer(); return;
-    }
     setTab(tab===k?null:k); closeDrawer();
   };
 
@@ -1974,7 +1901,6 @@ Réponds UNIQUEMENT en JSON :
             <button key={t.k} className={`dtab${tab===t.k?" active":""}`} onClick={()=>selectTab(t.k)}>
               <span className="dtab-icon">{t.icon}</span>
               {t.label}
-              {t.pro && !isPro && <span className="pro-badge">PRO</span>}
             </button>
           ))}
         </div>
@@ -2036,7 +1962,7 @@ Réponds UNIQUEMENT en JSON :
           {tab==="programme"&&(
             <TabProgramme plan={currentPlan} profile={profile} done={done}
               onToggle={toggleDone} onHardWeek={handleHardWeek}
-              isPro={isPro} onPaywall={()=>setPaywallOpen(true)}/>
+              />
           )}
           {tab==="nutrition"&&(
             <TabNutrition plan={currentPlan}/>
@@ -2059,9 +1985,6 @@ Réponds UNIQUEMENT en JSON :
         </div>
       </div>
 
-      {paywallOpen && (
-        <PaywallOverlay dogName={profile.name} onClose={()=>{ setPaywallOpen(false); setTab(null); }}/>
-      )}
     </div>
   );
 }
@@ -2075,7 +1998,6 @@ function AccountScreen({ user, dogs, onBack, onAddDog, onSignOut, onDeleteAccoun
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [origFirst, setOrigFirst] = useState("");
   const [origLast, setOrigLast] = useState("");
-  const [proInfo, setProInfo] = useState(null);
 
   useEffect(()=>{
     if (!user) return;
@@ -2086,7 +2008,6 @@ function AccountScreen({ user, dogs, onBack, onAddDog, onSignOut, onDeleteAccoun
           setLastName(data.last_name||""); setOrigLast(data.last_name||"");
         }
       });
-    checkIsPro(user.id, user.email).then(result=>setProInfo(result));
   },[user]);
 
   const hasChanges = firstName !== origFirst || lastName !== origLast;
@@ -2127,48 +2048,6 @@ function AccountScreen({ user, dogs, onBack, onAddDog, onSignOut, onDeleteAccoun
         {hasChanges&&(
           <button className="btn btn-g" onClick={handleSave} disabled={saving} style={{width:"100%",justifyContent:"center",marginTop:10}}>
             {saving?"Enregistrement...":saved?"✓ Enregistré":"Enregistrer"}
-          </button>
-        )}
-      </div>
-
-      {/* Abonnement */}
-      <div className="acct-section">
-        <div className="acct-section-title">Abonnement</div>
-        <div className="acct-card">
-          {proInfo?.reason === 'early_adopter' && (
-            <>
-              <div className="acct-row">
-                <span className="acct-row-label">Plan actuel</span>
-                <span className="acct-row-val" style={{color:"#D4A853",fontWeight:700}}>🎉 Early Adopter #{proInfo.signupNumber}</span>
-              </div>
-              <div style={{fontSize:12,color:"var(--ts)",padding:"8px 0 4px",lineHeight:1.5}}>
-                Merci d'être parmi les premiers ! Accès Pro gratuit jusqu'au{" "}
-                <strong>{proInfo.expiresAt?.toLocaleDateString("fr-FR")}</strong>
-              </div>
-            </>
-          )}
-          {proInfo?.reason === 'admin' && (
-            <div className="acct-row">
-              <span className="acct-row-label">Plan actuel</span>
-              <span className="acct-row-val" style={{color:"#2D6444",fontWeight:700}}>⚡ Admin</span>
-            </div>
-          )}
-          {proInfo?.reason === 'subscription' && (
-            <div className="acct-row">
-              <span className="acct-row-label">Plan actuel</span>
-              <span className="acct-row-val" style={{color:"#2D6444",fontWeight:700}}>✨ Pro</span>
-            </div>
-          )}
-          {(!proInfo || !proInfo.isPro) && (
-            <div className="acct-row">
-              <span className="acct-row-label">Plan actuel</span>
-              <span className="acct-row-val">Gratuit</span>
-            </div>
-          )}
-        </div>
-        {(!proInfo || !proInfo.isPro) && (
-          <button className="btn btn-g" style={{width:"100%",justifyContent:"center",marginTop:10}}>
-            ✨ Passer à Pro — 5,99€/mois
           </button>
         )}
       </div>
@@ -2514,8 +2393,6 @@ export default function App() {
   const [dogs, setDogs] = useState([]);
   const [activeDogId, setActiveDogId] = useState(null);
   const [user, setUser] = useState(null);
-  const [isPro, setIsPro] = useState(false);
-  const [appPaywallOpen, setAppPaywallOpen] = useState(false);
 
   const activeDog = dogs.find(d=>d.id===activeDogId)||null;
   const initDoneRef = useRef(false); // true après que init() a terminé
@@ -2712,7 +2589,6 @@ export default function App() {
 
   useEffect(()=>{
     if (!user) { setIsPro(false); return; }
-    checkIsPro(user.id, user.email).then(result=>{ setIsPro(result.isPro); });
   },[user]);
 
   const handleSignIn = useCallback(async (signedInUser) => {
@@ -2818,7 +2694,6 @@ export default function App() {
   };
 
   const handleAddDog = () => {
-    if (!isPro) { setAppPaywallOpen(true); return; }
     setScr("onboarding");
   };
 
@@ -2885,7 +2760,6 @@ export default function App() {
         {scr==="welcome"&&<WelcomeScreen onStart={()=>setScr("onboarding")} onLogin={()=>setScr("login")}/>}
         {scr==="login"&&<LoginScreen onBack={()=>setScr("welcome")} onSignIn={handleSignIn}/>}
         {scr==="select"&&<DogSelect dogs={dogs} onSelect={handleSelectDog} onAdd={handleAddDog}/>}
-        {appPaywallOpen&&<PaywallOverlay dogName={activeDog?.profile?.name||"votre chien"} onClose={()=>setAppPaywallOpen(false)}/>}
         {scr==="onboarding"&&<Onboarding onComplete={handleComplete} existingDogs={dogs} user={user}/>}
         {scr==="generating"&&(
           <div className="ld">
