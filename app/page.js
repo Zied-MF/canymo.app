@@ -590,10 +590,10 @@ RÈGLES STRICTES — respecter sans exception :
 Réponds UNIQUEMENT en JSON valide :
 {"weekly_plan":[{"day":"Lundi","activity":"...","duration_min":25,"intensity":2,"is_rest":false,"breed_note":"..."}],"nutrition":{"daily_calories":1350,"recommended_ration_g":280,"current_ration_g":${d.ration||0},"reduction_pct":15,"treats_max_per_day":2,"water_ml":800,"note":"..."},"breed_tips":["conseil 1","conseil 2","conseil 3"],"weekly_goal":"Objectif semaine 1","estimated_weeks":12}`;
 
-  const res = await fetch("/api/chat",{
+  const res = await authFetch("/api/chat",{
     method:"POST",
     headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:5000,messages:[{role:"user",content:prompt}]})
+    body:JSON.stringify({model:"claude-sonnet-5-5",max_tokens:5000,messages:[{role:"user",content:prompt}]})
   });
   if(!res.ok) throw new Error("Erreur API "+res.status);
   const data = await res.json();
@@ -610,6 +610,18 @@ function today() {
 
 function formatDate(d) {
   return new Date(d).toLocaleDateString("fr-FR",{day:"numeric",month:"short"});
+}
+
+// ─── API ─────────────────────────────────────────────────────────────────────
+// Les routes /api/chat et /api/send-report exigent un utilisateur connecté :
+// on joint le jeton de session Supabase à chaque appel.
+async function authFetch(url, options = {}) {
+  const { data } = await supabase.auth.getSession();
+  const token = data?.session?.access_token;
+  return fetch(url, {
+    ...options,
+    headers: { ...(options.headers || {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+  });
 }
 
 // ─── STORAGE ─────────────────────────────────────────────────────────────────
@@ -1168,29 +1180,10 @@ Généré par Canymo — Programme bien-être IA pour chiens
     if (!vetEmail.trim()) return;
     setSending(true);
     setSendResult(null);
-    const reportHtml = `
-      <h2 style="color:#1C3D2A">Profil de ${profile.name}</h2>
-      <p><strong>Race :</strong> ${breedName}</p>
-      <p><strong>Âge :</strong> ${profile.age} ans</p>
-      <p><strong>Poids actuel :</strong> ${lastWeight?.weight||profile.weight} kg</p>
-      <p><strong>Poids idéal estimé :</strong> ${ideal} kg</p>
-      <p><strong>Castré/Stérilisé :</strong> ${profile.neutered?"Oui":"Non"}</p>
-      <p><strong>Pathologies :</strong> ${profile.pathologies||"Aucune signalée"}</p>
-      <p><strong>Objectifs :</strong> ${(profile.goals||[]).join(", ")||"—"}</p>
-      <h2 style="color:#1C3D2A">Programme en cours</h2>
-      <p><strong>Semaine :</strong> ${profile.currentWeek||1}</p>
-      <p><strong>Objectif hebdo :</strong> ${plan?.weekly_goal||"—"}</p>
-      <h2 style="color:#1C3D2A">Programme d'exercice</h2>
-      <ul>${plan?.weekly_plan?.map(d=>`<li><strong>${d.day} :</strong> ${d.activity} — ${d.duration_min} min</li>`).join("")||"<li>—</li>"}</ul>
-      <h2 style="color:#1C3D2A">Plan nutritionnel</h2>
-      <p><strong>Calories/jour :</strong> ${plan?.nutrition?.daily_calories||"—"} kcal</p>
-      <p><strong>Ration recommandée :</strong> ${plan?.nutrition?.recommended_ration_g||"—"} g/jour</p>
-      <p><strong>Eau :</strong> ${plan?.nutrition?.water_ml||"—"} ml/jour</p>
-    `;
     try {
-      const res = await fetch("/api/send-report", {
+      const res = await authFetch("/api/send-report", {
         method:"POST", headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({ vetEmail, dogName: profile.name, reportHtml })
+        body: JSON.stringify({ vetEmail, dogName: profile.name, reportText: vetReport })
       });
       const data = await res.json();
       if (data.success) {
@@ -1826,9 +1819,9 @@ Objectifs : ${(profile.goals||[]).join(", ")}
 
 Écris un bilan encourageant de 3-4 phrases en français. Sois précis, positif et donne 1 conseil concret pour la semaine suivante. Maximum 80 mots.`;
 
-    const res=await fetch("/api/chat",{
+    const res=await authFetch("/api/chat",{
       method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:200,messages:[{role:"user",content:prompt}]})
+      body:JSON.stringify({model:"claude-sonnet-5-5",max_tokens:200,messages:[{role:"user",content:prompt}]})
     });
     if(!res.ok) return;
     const data=await res.json();
@@ -1848,9 +1841,9 @@ Réponds UNIQUEMENT en JSON :
 {"weekly_plan":[{"day":"Lundi","activity":"...","duration_min":20,"intensity":1,"is_rest":false,"breed_note":"..."}],"nutrition":{"daily_calories":1300,"recommended_ration_g":260,"current_ration_g":0,"reduction_pct":10,"treats_max_per_day":2,"water_ml":800,"note":"..."},"breed_tips":["reprends progressivement","sois patient"],"weekly_goal":"Semaine de reprise douce","estimated_weeks":14}`;
 
     try {
-      const res=await fetch("/api/chat",{
+      const res=await authFetch("/api/chat",{
         method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:800,messages:[{role:"user",content:prompt}]})
+        body:JSON.stringify({model:"claude-sonnet-5-5",max_tokens:800,messages:[{role:"user",content:prompt}]})
       });
       if(res.ok){
         const data=await res.json();
