@@ -2587,10 +2587,6 @@ export default function App() {
     init();
   },[loadUserDogs]);
 
-  useEffect(()=>{
-    if (!user) { setIsPro(false); return; }
-  },[user]);
-
   const handleSignIn = useCallback(async (signedInUser) => {
     setUser(signedInUser);
     // 1. Chiens en Supabase
