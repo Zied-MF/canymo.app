@@ -2614,6 +2614,10 @@ export default function App() {
           setScr("welcome");
         }
       }, 8000);
+      // Le minuteur doit être annulé dans TOUS les cas, y compris quand on sort par un
+      // « return » (utilisateur connecté) : sinon, 8 s après la connexion, il renvoyait
+      // l'utilisateur vers l'écran d'accueil.
+      try {
       try {
         const { data: { session } } = await supabase.auth.getSession();
         console.log('[Init] Session:', session ? `user=${session.user.email}` : 'null');
@@ -2743,9 +2747,11 @@ export default function App() {
       } else {
         setScr("welcome");
       }
-      initHandled = true;
-      initDoneRef.current = true;
-      clearTimeout(safetyTimeout);
+      } finally {
+        initHandled = true;
+        initDoneRef.current = true;
+        clearTimeout(safetyTimeout);
+      }
     };
     init();
   },[loadUserDogs]);
