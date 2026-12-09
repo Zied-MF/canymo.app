@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { supabase } from '../lib/supabase';
+import { computeRation, rationForProfile, goalFromProfile } from '../lib/ration';
 
 // ─── CONSTANTS ──────────────────────────────────────────────────────────────
 const BREEDS = {
@@ -18,8 +19,16 @@ const BREEDS = {
   "Rottweiler":{ideal:[35,60],s:"Articulations, chaleur"},
   "Boxer":{ideal:[25,32],s:"Chaleur, respiration"},
   "Shih Tzu":{ideal:[4,7.5],s:"Chaleur, yeux"},
+  "Cavalier King Charles":{ideal:[5.5,8],s:"Cœur, prise de poids"},
+  "Jack Russell":{ideal:[5,8],s:"Énergie, articulations"},
   "Autre race":{ideal:[5,30],s:"Variable selon la race"},
 };
+// Poids idéal : celui saisi pour le chien, sinon le milieu de la fourchette de sa race
+const breedIdeal = breed => { const b = BREEDS[breed]||BREEDS["Autre race"]; return Math.round((b.ideal[0]+b.ideal[1])/2*2)/2; };
+const idealOf = p => Number(p?.idealWeight) || breedIdeal(p?.breed);
+const ACTIVITY_FROM_CALC = { faible:"Sédentaire", normale:"Modéré", elevee:"Actif" };
+const GOAL_FROM_CALC = { perdre:"Perte de poids", maintenir:"Maintien du poids", prendre:"Prise de poids" };
+
 const ACTS=[
   {v:"Sédentaire",icon:"😴",title:"Très peu d'exercice",tip:"Sort à peine pour ses besoins. Peu ou pas de jeux, presque pas de vraies balades.",ex:["Moins de 20 min/jour","Sort surtout pour faire ses besoins","Peu ou pas de jeux"]},
   {v:"Modéré",icon:"🚶",title:"Quelques balades",tip:"Balades de 15-30 min sans intensité particulière. Le chien bouge mais n'est pas vraiment sportif.",ex:["1 à 2 balades de 15-30 min/jour","Quelques sessions de jeux","Actif mais sans programme régulier"]},
@@ -41,7 +50,7 @@ const CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,700;0,900;1,700&family=DM+Sans:wght@400;500;600&display=swap');
 *{box-sizing:border-box;margin:0;padding:0}
 :root{
-  --a:#E8820C;--ap:#FFF3E0;--al:#FBA84A;
+  --a:#C9A84C;--ap:#F7F0DD;--al:#D8B95F;
   --g:#1C3D2A;--gm:#2D6444;--gl:#E8F2EC;
   --cr:#FFFAF4;--cd:#F0E6D3;
   --tx:#1A1209;--tm:#4A3728;--ts:#9A8070;
@@ -94,6 +103,19 @@ h1 em{font-style:italic;color:var(--a)}
 .inp::placeholder{color:var(--ts)}
 .fg{margin-bottom:15px}
 .hint{font-size:11px;color:var(--ts);margin-top:4px;font-style:italic}
+button,input,select,textarea{font-family:inherit}
+.wrow{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ration-preview{margin:14px 0 6px;padding:16px 18px;border-radius:14px;background:linear-gradient(140deg,#1C3D2A 0%,#2D6444 100%);color:#FFFAF4}
+.rp-lbl{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#C9A84C;margin-bottom:4px}
+.rp-val{font-family:'Fraunces',serif;font-size:30px;font-weight:900;color:#C9A84C;line-height:1.1}
+.rp-val span{font-family:'DM Sans',sans-serif;font-size:14px;font-weight:500;color:#FFFAF4}
+.rp-sub{font-size:12px;line-height:1.5;margin-top:6px;color:rgba(255,250,244,.85)}
+.weigh-cta{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin:14px 0;padding:14px 16px;border-radius:14px;border:1.5px solid var(--cd);background:#fff;cursor:pointer}
+.weigh-cta.due{border-color:#C9A84C;background:#F7F0DD}
+.wc-icon{font-size:24px}
+.wc-text{flex:1;display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--tm)}
+.wc-text strong{font-size:15px;color:var(--g)}
+.wc-arrow{font-size:18px;color:var(--g)}
 .opts{display:grid;gap:9px}
 .opts.c2{grid-template-columns:1fr 1fr}
 .opts.c3{grid-template-columns:1fr 1fr 1fr}
@@ -212,6 +234,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;heigh
 /* ADD DOG BANNER */
 .add-dog-banner{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #E5E7EB;padding:14px 22px;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;font-size:13px;font-weight:600;color:#2D6444;box-shadow:0 -2px 10px rgba(0,0,0,.06);transition:background .2s;z-index:100}
 .add-dog-banner:hover{background:#F0FDF4}
+.tabbar{position:fixed;bottom:0;left:0;right:0;z-index:200;display:flex;background:#fff;border-top:1px solid #E5E7EB;box-shadow:0 -2px 10px rgba(0,0,0,.06);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+.tb-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:none;cursor:pointer;padding:4px 0;color:var(--ts);font-size:11px;font-weight:600}
+.tb-item .tb-icon{font-size:20px;line-height:1.2;filter:grayscale(1);opacity:.6}
+.tb-item.active{color:var(--g)}
+.tb-item.active .tb-icon{filter:none;opacity:1}
 
 /* LOADING SCREEN */
 .splash{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#FFFAF4;gap:18px}
@@ -514,7 +541,9 @@ function parsePlan(txt) {
 // Génère un plan Claude depuis les données d'un chien — utilisable depuis n'importe quel contexte
 async function generatePlanForDog(d) {
   const bi = BREEDS[d.breed]||BREEDS["Autre race"];
-  const ideal = Math.round((bi.ideal[0]+bi.ideal[1])/2);
+  const ideal = idealOf(d);
+  // Ration calculée par formule (pas par l'IA) : même chiffre que le calculateur du site
+  const calc = rationForProfile(d, [], ideal);
   const breedName = d.breed==="Autre race"?(d.custom||"race inconnue"):d.breed;
 
   let weatherSummary = "Météo non disponible";
@@ -542,7 +571,8 @@ PROFIL :
 - Accès aquatique : ${d.waterAccess === "none" ? "Aucun" : d.waterAccess === "pool" ? "Piscine privée" : d.waterAccess === "lake_river" ? "Lac ou rivière" : "Plage"}
 - Activités aquatiques souhaitées : ${d.waterActivities === "yes" ? "Oui" : "Non — ne jamais proposer d'activités aquatiques"}
 - Activité actuelle : ${d.activity} | Objectifs : ${(d.goals||[]).join(" + ")}
-- Sensibilités race : ${bi.s} | Croquettes : ${d.food||"non précisé"} | Ration : ${d.ration||"non précisée"} g/j
+- Sensibilités race : ${bi.s} | Croquettes : ${d.food||"non précisé"} | Ration actuelle : ${d.ration||"non précisée"} g/j
+- Ration calculée par Canymo (à reprendre telle quelle, ne pas la recalculer) : ${calc?.grams||"—"} g/jour, ${calc?.kcal||"—"} kcal/jour, dont ${calc?.treatsKcal||0} kcal de friandises au maximum
 - Pathologies / conditions médicales : ${d.pathologies||"Aucune signalée"}
 
 RÈGLES STRICTES — respecter sans exception :
@@ -601,6 +631,16 @@ Réponds UNIQUEMENT en JSON valide :
   console.log("[chat] réponse brute Claude :", txt);
   const plan = parsePlan(txt);
   if(!plan) throw new Error("Format invalide — voir console pour la réponse brute");
+  // Les chiffres de ration viennent de la formule, pas de l'IA
+  if (calc) {
+    plan.nutrition = {
+      ...(plan.nutrition||{}),
+      daily_calories: calc.kcal,
+      recommended_ration_g: calc.grams,
+      current_ration_g: Number(d.ration)||0,
+      reduction_pct: Number(d.ration) ? Math.round((1 - calc.grams/Number(d.ration))*100) : null,
+    };
+  }
   return plan;
 }
 
@@ -625,15 +665,23 @@ async function authFetch(url, options = {}) {
 }
 
 // ─── STORAGE ─────────────────────────────────────────────────────────────────
+// window.storage n'existe pas dans un navigateur classique : on utilise localStorage.
 async function load(key) {
   try {
-    const r = await window.storage.get(key);
-    return r ? JSON.parse(r.value) : null;
+    if (window.storage?.get) {
+      const r = await window.storage.get(key);
+      return r ? JSON.parse(r.value) : null;
+    }
+    const v = window.localStorage.getItem(key);
+    return v ? JSON.parse(v) : null;
   } catch { return null; }
 }
 
 async function save(key, val) {
-  try { await window.storage.set(key, JSON.stringify(val)); } catch {}
+  try {
+    if (window.storage?.set) { await window.storage.set(key, JSON.stringify(val)); return; }
+    window.localStorage.setItem(key, JSON.stringify(val));
+  } catch {}
 }
 
 // ─── SUB COMPONENTS ──────────────────────────────────────────────────────────
@@ -693,13 +741,13 @@ function WeightChart({ entries, ideal }) {
 }
 
 // ─── HOME VIEW (indépendant, affiché par défaut) ──────────────────────────
-function HomeView({ plan, profile, done, currentWeek, user, userName, onAccount }) {
+function HomeView({ plan, profile, done, currentWeek, user, userName, onAccount, ration, weights = [], onWeigh, onRation }) {
   const todayIdx = new Date().getDay();
   const dayIdx = todayIdx === 0 ? 6 : todayIdx - 1;
 
   if (!plan) return null;
   const bi = BREEDS[profile.breed]||BREEDS["Autre race"];
-  const ideal = Math.round((bi.ideal[0]+bi.ideal[1])/2);
+  const ideal = idealOf(profile);
   const breedName = profile.breed==="Autre race"?(profile.custom||profile.breed):profile.breed;
   const isOverweight = profile.weight > ideal + 2;
   const isUnderweight = profile.weight < ideal - 2;
@@ -740,6 +788,24 @@ function HomeView({ plan, profile, done, currentWeek, user, userName, onAccount 
         </div>
       </div>
 
+      {/* Pesée : le geste qui fait marcher le régime */}
+      {(()=>{
+        const last = weights.length > 1 ? weights[weights.length-1] : null;
+        const lastDate = last ? (()=>{ const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(last.date); return m? new Date(+m[3],+m[2]-1,+m[1]) : null; })() : null;
+        const days = lastDate ? Math.floor((Date.now()-lastDate.getTime())/86400000) : null;
+        const due = days === null || days >= 7;
+        return (
+          <button className={`weigh-cta${due?" due":""}`} onClick={onWeigh}>
+            <span className="wc-icon">⚖️</span>
+            <span className="wc-text">
+              <strong>{due ? `C'est le moment de peser ${profile.name}` : `Prochaine pesée dans ${7-days} jour${7-days>1?"s":""}`}</strong>
+              <span>{last ? `Dernière pesée : ${last.weight} kg le ${last.date}` : "Une pesée par semaine suffit pour ajuster sa ration."}</span>
+            </span>
+            <span className="wc-arrow">→</span>
+          </button>
+        );
+      })()}
+
       {/* 3 mini cards */}
       <div className="mini-cards">
         <div className="mini-card">
@@ -749,7 +815,7 @@ function HomeView({ plan, profile, done, currentWeek, user, userName, onAccount 
         </div>
         <div className="mini-card">
           <div className="mc-icon">🥗</div>
-          <div className="mc-val">{plan?.nutrition?.recommended_ration_g||"—"}{plan?.nutrition?.recommended_ration_g&&<span className="mc-unit">g</span>}</div>
+          <div className="mc-val" onClick={onRation} style={{cursor:"pointer"}}>{ration?.grams||plan?.nutrition?.recommended_ration_g||"—"}{(ration?.grams||plan?.nutrition?.recommended_ration_g)&&<span className="mc-unit">g</span>}</div>
           <div className="mc-lbl">Ration</div>
         </div>
         <div className="mini-card">
@@ -901,29 +967,40 @@ function TabProgramme({ plan, profile, done, onToggle, onHardWeek }) {
 }
 
 // ─── TAB: NUTRITION ───────────────────────────────────────────────────────
-function TabNutrition({ plan }) {
-  if (!plan) return null;
-  const n = plan.nutrition;
+function TabNutrition({ plan, ration, profile, onKcal }) {
+  const [kcalInput, setKcalInput] = useState(profile?.kcal ? String(profile.kcal) : "");
+  if (!plan && !ration) return null;
+  const n = plan?.nutrition || {};
   return (
     <div>
-      <div className="sect">🍗 Plan nutritionnel</div>
-      <div className="nc">
-        <div className="nr"><div className="nk">🔥 Calories/jour</div><div className="nv hl">{n?.daily_calories} kcal</div></div>
-        <div className="nr"><div className="nk">🥣 Ration recommandée</div><div className="nv gr">{n?.recommended_ration_g} g/j</div></div>
-        {n?.reduction_pct!==0&&n?.reduction_pct!=null&&(
-          <div className="nr">
-            <div className="nk">{n.reduction_pct<0?"📈 Augmentation vs ration actuelle":"📉 Réduction"}</div>
-            <div className="nv" style={{color:n.reduction_pct<0?"var(--gm)":"var(--a)"}}>
-              {n.reduction_pct<0?`+${Math.abs(n.reduction_pct)}%`:`-${n.reduction_pct}%`}
-            </div>
-          </div>
-        )}
-        <div className="nr"><div className="nk">🦴 Treats max/jour</div><div className="nv">{n?.treats_max_per_day}</div></div>
-        <div className="nr"><div className="nk">💧 Eau recommandée</div><div className="nv">{n?.water_ml} ml</div></div>
+      <div className="sect">🍗 Ration de {profile?.name}</div>
+      {ration && (
+        <div className="nc">
+          <div className="nr"><div className="nk">🥣 Croquettes par jour</div><div className="nv gr">{ration.grams} g</div></div>
+          <div className="nr"><div className="nk">🍽️ Par repas ({ration.meals} repas)</div><div className="nv">{ration.gramsPerMeal} g</div></div>
+          <div className="nr"><div className="nk">🔥 Besoin énergétique</div><div className="nv hl">{ration.kcal} kcal</div></div>
+          <div className="nr"><div className="nk">🦴 Budget friandises</div><div className="nv">{ration.treatsKcal} kcal max</div></div>
+          {n?.water_ml ? <div className="nr"><div className="nk">💧 Eau recommandée</div><div className="nv">{n.water_ml} ml</div></div> : null}
+        </div>
+      )}
+      {ration?.adjustmentNote && (
+        <div className="an">📈 <span>{ration.adjustmentNote}</span></div>
+      )}
+      {ration && !ration.adjustmentNote && goalFromProfile(profile)==="perdre" && (
+        <div className="an">⚖️ <span>Pèse {profile?.name} chaque semaine : après deux semaines, la ration se réajuste toute seule selon sa perte de poids (objectif : 1 à 2 % par semaine).</span></div>
+      )}
+      <div className="fg" style={{marginTop:16}}>
+        <label className="flbl">Énergie de tes croquettes (kcal pour 100 g)</label>
+        <div style={{display:"flex",gap:8}}>
+          <input className="inp" type="number" inputMode="decimal" placeholder="360 par défaut" value={kcalInput} onChange={e=>setKcalInput(e.target.value)}/>
+          <button className="btn btn-g" onClick={()=>onKcal && onKcal(kcalInput)} disabled={!(Number(kcalInput)>=250&&Number(kcalInput)<=600)}>OK</button>
+        </div>
+        <div className="hint">{ration?.kcalKnown ? `Calcul basé sur des croquettes à ${ration.kcalPer100g} kcal pour 100 g.` : "Valeur par défaut : 360 kcal pour 100 g. Indique celle de ton sac (« énergie métabolisable ») pour une ration exacte."}</div>
       </div>
       {n?.note&&(
         <div className="an">💡 <span>{n.note}</span></div>
       )}
+      <div className="hint" style={{marginTop:12}}>Ration calculée avec la méthode vétérinaire standard (besoin énergétique au repos, 70 × poids^0,75). Elle ne remplace pas l'avis de ton vétérinaire.</div>
     </div>
   );
 }
@@ -952,8 +1029,7 @@ function TabConseils({ plan, profile }) {
 // ─── TAB: SUIVI ──────────────────────────────────────────────────────────
 function TabSuivi({ profile, weights, onAddWeight, photos, onPhoto }) {
   const [newW, setNewW] = useState("");
-  const bi = BREEDS[profile.breed]||BREEDS["Autre race"];
-  const ideal = Math.round((bi.ideal[0]+bi.ideal[1])/2);
+  const ideal = idealOf(profile);
   const beforeRef = useRef(null);
   const afterRef = useRef(null);
 
@@ -1130,13 +1206,12 @@ function TabBilan({ profile, plan, recaps, onGenerateBilan, doneHistory, weights
 }
 
 // ─── TAB: VÉTO ──────────────────────────────────────────────────────────
-function TabVeto({ profile, plan, weights }) {
+function TabVeto({ profile, plan, weights, ration }) {
   const [copied, setCopied] = useState(false);
   const [vetEmail, setVetEmail] = useState("");
   const [sending, setSending] = useState(false);
   const [sendResult, setSendResult] = useState(null); // {ok: bool, msg: string}
-  const bi = BREEDS[profile.breed]||BREEDS["Autre race"];
-  const ideal = Math.round((bi.ideal[0]+bi.ideal[1])/2);
+  const ideal = idealOf(profile);
   const lastWeight = weights[weights.length-1];
   const breedName = profile.breed==="Autre race"?(profile.custom||"race inconnue"):profile.breed;
 
@@ -1150,7 +1225,7 @@ PROFIL DE ${(profile.name||"").toUpperCase()}
 Race : ${breedName}
 Âge : ${profile.age} ans
 Poids au départ : ${profile.weight} kg
-Poids idéal estimé : ${ideal} kg
+Poids idéal : ${ideal} kg
 ${lastWeight?`Dernier poids mesuré : ${lastWeight.weight} kg (${lastWeight.date})`:""}
 Castré/Stérilisé : ${profile.neutered?"Oui":"Non"}
 Objectifs : ${(profile.goals||[]).join(", ")}
@@ -1163,8 +1238,8 @@ ${plan?.weekly_plan?.map((d,i)=>`${DAYS[i]} : ${d.activity} — ${d.duration_min
 ═══════════════════════════════
 PLAN NUTRITIONNEL
 ═══════════════════════════════
-Calories journalières : ${plan?.nutrition?.daily_calories||"—"} kcal
-Ration recommandée : ${plan?.nutrition?.recommended_ration_g||"—"} g/jour
+Calories journalières : ${ration?.kcal||plan?.nutrition?.daily_calories||"—"} kcal
+Ration recommandée : ${ration?.grams||plan?.nutrition?.recommended_ration_g||"—"} g/jour${ration?.kcalKnown?` (croquettes à ${ration.kcalPer100g} kcal/100 g)`:""}
 Eau recommandée : ${plan?.nutrition?.water_ml||"—"} ml/jour
 Treats max/jour : ${plan?.nutrition?.treats_max_per_day||"—"}
 
@@ -1215,7 +1290,7 @@ Généré par Canymo — Programme bien-être IA pour chiens
   return (
     <div>
       <div className="sect">🏥 Partage avec le véto</div>
-      <div className="an">📋 <span>Un rapport complet du programme de <strong>{profile.name}</strong> à partager avec votre vétérinaire.</span></div>
+      <div className="an">📋 <span>Un rapport complet du programme de <strong>{profile.name}</strong> à partager avec ton vétérinaire.</span></div>
 
       <div className="vet-card">
         <div style={{fontSize:13,fontWeight:700,color:"var(--tx)",marginBottom:4}}>Rapport généré automatiquement</div>
@@ -1251,7 +1326,7 @@ Généré par Canymo — Programme bien-être IA pour chiens
             {sendResult.msg}
           </div>
         )}
-        {!sendResult&&<div className="hint" style={{marginTop:6}}>Le rapport sera envoyé directement à votre vétérinaire.</div>}
+        {!sendResult&&<div className="hint" style={{marginTop:6}}>Le rapport sera envoyé directement à ton vétérinaire.</div>}
       </div>
     </div>
   );
@@ -1277,20 +1352,36 @@ function Onboarding({ onComplete, existingDogs = [], user = null }) {
   const totalOBSteps = isSecondDog ? 8 : 10;
   const displayStep = s => isSecondDog && s >= 6 ? s - 1 : s;
 
-  const [d, setD] = useState({
+  const [d, setD] = useState(()=>{
+    // Pré-remplissage depuis le calculateur du site (paramètres d'URL)
+    const pre = {};
+    try {
+      const q = new URLSearchParams(window.location.search);
+      const num = k => { const v = parseFloat(String(q.get(k)||"").replace(",", ".")); return v>0 ? v : null; };
+      if (num("weight")) pre.weight = num("weight");
+      if (num("ideal")) pre.idealWeight = num("ideal");
+      if (num("kcal")) pre.kcal = String(num("kcal"));
+      if (q.get("neutered")) pre.neutered = q.get("neutered")==="1";
+      if (ACTIVITY_FROM_CALC[q.get("activity")]) pre.activity = ACTIVITY_FROM_CALC[q.get("activity")];
+      if (GOAL_FROM_CALC[q.get("goal")]) pre.goals = [GOAL_FROM_CALC[q.get("goal")]];
+      if (q.get("breed") && BREEDS[q.get("breed")]) pre.breed = q.get("breed");
+    } catch {}
+    return {
     name:"",breed:"",custom:"",age:3,gender:null,neutered:true,reproStatus:"none",
-    weight:20,
+    weight:20,idealWeight:null,kcal:"",
     city: ownerData.city || "",
     housing: ownerData.housing || "",
     waterAccess: ownerData.waterAccess || null,
     waterActivities: ownerData.waterActivities || null,
-    activity:"",time:30,goals:[],food:"",ration:"",pathologies:""
+    activity:"",time:30,goals:[],food:"",ration:"",pathologies:"",
+    ...pre
+    };
   });
 
   const upd = f => setD(p=>({...p,...f}));
   const go = s => { setStep(s); setErr(""); };
   const bi = BREEDS[d.breed]||BREEDS["Autre race"];
-  const ideal = Math.round((bi.ideal[0]+bi.ideal[1])/2);
+  const ideal = idealOf(d);
   const breedName = d.breed==="Autre race"?(d.custom||"race inconnue"):d.breed;
   const toggleGoal = v => {
     if (d.goals.includes(v)) {
@@ -1491,12 +1582,38 @@ function Onboarding({ onComplete, existingDogs = [], user = null }) {
         <div className="slbl">Étape 4 sur {totalOBSteps}</div>
         <div className="stitle">Le poids de {d.name} ?</div>
         <div className="ssub">Poids idéal estimé pour {breedName} : {bi.ideal[0]}–{bi.ideal[1]} kg.</div>
-        <div className="rrow"><span className="flbl">Poids actuel</span><span className="rval">{d.weight} kg</span></div>
-        <input type="range" min="1" max="80" step="0.5" value={d.weight} onChange={e=>upd({weight:parseFloat(e.target.value)})}/>
+        <div className="wrow">
+          <div className="fg">
+            <label className="flbl">Poids actuel (kg)</label>
+            <input className="inp" type="number" inputMode="decimal" min="1" max="100" step="0.1" value={d.weight}
+              onChange={e=>upd({weight:parseFloat(e.target.value)||""})}/>
+          </div>
+          <div className="fg">
+            <label className="flbl">Poids idéal (kg)</label>
+            <input className="inp" type="number" inputMode="decimal" min="1" max="100" step="0.1" placeholder={String(breedIdeal(d.breed))}
+              value={d.idealWeight??""} onChange={e=>upd({idealWeight:parseFloat(e.target.value)||null})}/>
+          </div>
+        </div>
+        <input type="range" min="1" max="80" step="0.5" value={d.weight||1} onChange={e=>upd({weight:parseFloat(e.target.value)})}/>
+        <div className="hint">Le poids idéal est pré-rempli avec la moyenne de la race. Ton vétérinaire peut te donner le poids idéal exact de {d.name||"ton chien"}.</div>
         <div className="wi">{(()=>{const diff=d.weight-ideal;if(diff>2)return `⚠️ ${d.name} est en surpoids de +${diff.toFixed(1)} kg — programme perte de poids recommandé`;if(diff<-2)return `📈 ${d.name} est en sous-poids de ${Math.abs(diff).toFixed(1)} kg — programme prise de poids recommandé`;return `✅ ${d.name} est dans la fourchette idéale pour sa race`;})()}</div>
+        {(()=>{
+          const w = Number(d.weight), id = idealOf(d);
+          if (!(w>0)) return null;
+          const goal = w > id + 0.5 ? "perdre" : w < id - 0.5 ? "prendre" : "maintenir";
+          const r = computeRation({ goal, weight:w, idealWeight: goal==="maintenir"? w : id, neutered: d.neutered, activity:"normale", kcalPer100g: Number(d.kcal)||undefined });
+          if (!r) return null;
+          return (
+            <div className="ration-preview">
+              <div className="rp-lbl">Ration de départ estimée</div>
+              <div className="rp-val">{r.grams} g <span>de croquettes par jour</span></div>
+              <div className="rp-sub">Estimation avec une activité normale et des croquettes à {r.kcalPer100g} kcal pour 100 g. On l'affine avec ses habitudes dans les étapes suivantes.</div>
+            </div>
+          );
+        })()}
         <div className="snav">
           <button className="btn btn-ghost" onClick={()=>go(3)}>← Retour</button>
-          <button className="btn btn-g" onClick={()=>go(isSecondDog?6:5)}>Continuer →</button>
+          <button className="btn btn-g" onClick={()=>go(isSecondDog?6:5)} disabled={!(Number(d.weight)>0)}>Continuer →</button>
         </div>
       </>}
 
@@ -1591,10 +1708,10 @@ function Onboarding({ onComplete, existingDogs = [], user = null }) {
         </div>
         {d.goals.length>=2&&<div className="an" style={{marginTop:11}}>🤖 <span>Combinaison : <strong>{d.goals.join(" + ")}</strong></span></div>}
         {d.goals.includes("Prise de poids")&&d.weight>ideal&&(
-          <div className="goal-warn">⚠️ <strong>{d.name}</strong> est actuellement au-dessus de son poids idéal. Êtes-vous sûr de vouloir un objectif de prise de poids ?</div>
+          <div className="goal-warn">⚠️ <strong>{d.name}</strong> est actuellement au-dessus de son poids idéal. Tu es sûr de vouloir un objectif de prise de poids ?</div>
         )}
         {d.goals.includes("Perte de poids")&&d.weight<ideal&&(
-          <div className="goal-warn">⚠️ <strong>{d.name}</strong> semble déjà en dessous de son poids idéal. Êtes-vous sûr de vouloir un objectif de perte de poids ?</div>
+          <div className="goal-warn">⚠️ <strong>{d.name}</strong> semble déjà en dessous de son poids idéal. Tu es sûr de vouloir un objectif de perte de poids ?</div>
         )}
         <div className="snav">
           <button className="btn btn-ghost" onClick={()=>go(6)}>← Retour</button>
@@ -1604,7 +1721,7 @@ function Onboarding({ onComplete, existingDogs = [], user = null }) {
 
       {step===8&&<>
         <div className="slbl">Étape {displayStep(8)} sur {totalOBSteps}</div>
-        <div className="stitle">Votre chien a-t-il des pathologies particulières ?</div>
+        <div className="stitle">{d.name||"Ton chien"} a-t-il des problèmes de santé ?</div>
         <div className="ssub">Problèmes articulaires, cardiaques, respiratoires, allergies, etc.</div>
         <div className="fg">
           <textarea
@@ -1618,7 +1735,7 @@ function Onboarding({ onComplete, existingDogs = [], user = null }) {
         </div>
         <div className="warn-box">
           <span className="warn-box-icon">⚠️</span>
-          <span>Canymo ne remplace pas un avis vétérinaire. En cas de doute sur la santé de votre chien, consultez un professionnel.</span>
+          <span>Canymo ne remplace pas un avis vétérinaire. En cas de doute sur la santé de ton chien, consulte ton vétérinaire.</span>
         </div>
         <div className="snav">
           <button className="btn btn-ghost" onClick={()=>go(7)}>← Retour</button>
@@ -1638,6 +1755,11 @@ function Onboarding({ onComplete, existingDogs = [], user = null }) {
           <label className="flbl">Ration actuelle (g / jour)</label>
           <input className="inp" type="number" placeholder="Ex: 300" value={d.ration} onChange={e=>upd({ration:e.target.value})}/>
         </div>
+        <div className="fg">
+          <label className="flbl">Énergie des croquettes (kcal pour 100 g)</label>
+          <input className="inp" type="number" inputMode="decimal" placeholder="360 si tu ne sais pas" value={d.kcal} onChange={e=>upd({kcal:e.target.value})}/>
+          <div className="hint">Sur le sac, cherche « énergie métabolisable ». Si elle est en kcal/kg, divise par 10.</div>
+        </div>
         <div className="an">🐾 <span>Canymo va générer le programme de {d.name} en quelques minutes.</span></div>
         <div className="snav">
           <button className="btn btn-ghost" onClick={()=>go(8)}>← Retour</button>
@@ -1655,7 +1777,7 @@ function Onboarding({ onComplete, existingDogs = [], user = null }) {
       {step===10&&<>
         <div className="slbl">Étape 10 sur 10</div>
         <div className="stitle">Dernière étape avant le programme de {d.name} !</div>
-        <div className="ssub">Créez votre compte pour accéder à votre programme depuis n'importe quel appareil.</div>
+        <div className="ssub">Crée ton compte pour retrouver ton programme sur tous tes appareils.</div>
         <div className="auth-tabs">
           <button className={`auth-tab${authTab==="signup"?" active":""}`} onClick={()=>{setAuthTab("signup");setAuthErr("");setResetSent(false);}}>Créer un compte</button>
           <button className={`auth-tab${authTab==="signin"?" active":""}`} onClick={()=>{setAuthTab("signin");setAuthErr("");setResetSent(false);}}>J'ai déjà un compte</button>
@@ -1722,6 +1844,9 @@ function Dashboard({ dogId, profile, plan, onSwitchDog, onDeleteDog, onAddDog, o
   const [doneHistory, setDoneHistory] = useState({});
   const [currentPlan, setCurrentPlan] = useState(plan);
   const [nextWeekInfo, setNextWeekInfo] = useState(null);
+  const [kcal, setKcal] = useState(profile.kcal || "");
+  const fullProfile = { ...profile, kcal };
+  const ration = rationForProfile(fullProfile, weights, idealOf(profile));
 
   const bi = BREEDS[profile.breed]||BREEDS["Autre race"];
   const breedName = profile.breed==="Autre race"?(profile.custom||profile.breed):profile.breed;
@@ -1742,6 +1867,19 @@ function Dashboard({ dogId, profile, plan, onSwitchDog, onDeleteDog, onAddDog, o
       if(dh) setDoneHistory(dh);
     });
   },[dogId]);
+
+  // Pesées enregistrées en base : retrouvées sur tous les appareils
+  useEffect(()=>{
+    if (!user || !dogId || String(dogId).startsWith('local_')) return;
+    supabase.from("daily_logs").select("date,weight_logged").eq("dog_id", dogId)
+      .not("weight_logged","is",null).order("date",{ascending:true})
+      .then(({data})=>{
+        if (!data?.length) return;
+        const entries = data.map(r=>({ date: new Date(r.date+"T12:00:00").toLocaleDateString("fr-FR"), weight: Number(r.weight_logged) }));
+        setWeights(entries);
+        save(`cny_weights_${dogId}`, entries);
+      });
+  },[dogId, user]);
 
   useEffect(()=>{
     if (!user) return;
@@ -1777,7 +1915,21 @@ function Dashboard({ dogId, profile, plan, onSwitchDog, onDeleteDog, onAddDog, o
     const next=[...weights,entry];
     setWeights(next);
     await save(`cny_weights_${dogId}`,next);
-  },[weights,dogId]);
+    if (user && dogId && !String(dogId).startsWith('local_')) {
+      const iso = new Date().toISOString().slice(0,10);
+      try {
+        await supabase.from("daily_logs").insert({ dog_id: dogId, date: iso, weight_logged: entry.weight });
+        await supabase.from("dogs").update({ current_weight: entry.weight }).eq("id", dogId);
+      } catch {}
+    }
+  },[weights,dogId,user]);
+
+  const updateKcal = useCallback(async (v)=>{
+    setKcal(v);
+    if (user && dogId && !String(dogId).startsWith('local_') && Number(v) > 0) {
+      try { await supabase.from("dogs").update({ kibble_kcal: Number(v) }).eq("id", dogId); } catch {}
+    }
+  },[dogId,user]);
 
   const handlePhoto = useCallback(async (type,data)=>{
     const next={...photos,[type]:data};
@@ -1808,8 +1960,7 @@ function Dashboard({ dogId, profile, plan, onSwitchDog, onDeleteDog, onAddDog, o
     const weekDone=doneHistory[weekNum]||done;
     const wDoneCount=Object.values(weekDone).filter(Boolean).length;
     const lastW=weights[weights.length-1];
-    const bi2 = BREEDS[profile.breed]||BREEDS["Autre race"];
-    const ideal2 = Math.round((bi2.ideal[0]+bi2.ideal[1])/2);
+    const ideal2 = idealOf(profile);
     const prompt=`Tu es un coach vétérinaire bienveillant. Génère un bilan de semaine pour ce chien.
 
 Chien : ${profile.name} (${breedName}, ${profile.age} ans)
@@ -1907,6 +2058,9 @@ Réponds UNIQUEMENT en JSON :
               </div>
             </div>
           )}
+          {onAddDog&&(
+            <button className="rb" onClick={()=>{closeDrawer();onAddDog();}}>🐾 Ajouter un chien</button>
+          )}
           {onSwitchDog&&(
             <button className="rb" onClick={()=>{closeDrawer();onSwitchDog();}}>🔀 Changer de chien</button>
           )}
@@ -1928,11 +2082,22 @@ Réponds UNIQUEMENT en JSON :
         </div>
       </nav>
 
-      {/* Add dog banner */}
-      <div className="add-dog-banner" onClick={()=>{closeDrawer();onAddDog&&onAddDog();}}>
-        <span>🐾</span>
-        <span>Ajouter un autre Boule de poils</span>
-      </div>
+      {/* Barre d'onglets en bas d'écran : les sections les plus utilisées à un pouce */}
+      <nav className="tabbar" aria-label="Navigation principale">
+        {[
+          {k:null,icon:"🏠",label:"Accueil"},
+          {k:"programme",icon:"🏃",label:"Programme"},
+          {k:"nutrition",icon:"🥣",label:"Ration"},
+          {k:"suivi",icon:"⚖️",label:"Pesée"},
+        ].map(t=>(
+          <button key={String(t.k)} className={`tb-item${tab===t.k?" active":""}`} onClick={()=>{setTab(t.k);closeDrawer();}}>
+            <span className="tb-icon">{t.icon}</span><span className="tb-lbl">{t.label}</span>
+          </button>
+        ))}
+        <button className={`tb-item${["conseils","bilan","veto"].includes(tab)?" active":""}`} onClick={openDrawer}>
+          <span className="tb-icon">☰</span><span className="tb-lbl">Plus</span>
+        </button>
+      </nav>
 
       {/* Next week ready banner */}
       {nextWeekInfo && (
@@ -1950,7 +2115,8 @@ Réponds UNIQUEMENT en JSON :
       <div className="dash-layout">
         <div className="dash-main">
           {tab===null&&(
-            <HomeView plan={currentPlan} profile={profile} done={done} currentWeek={currentWeek} user={user} userName={userName} onAccount={onAccount}/>
+            <HomeView plan={currentPlan} profile={profile} done={done} currentWeek={currentWeek} user={user} userName={userName} onAccount={onAccount}
+              ration={ration} weights={weights} onWeigh={()=>setTab("suivi")} onRation={()=>setTab("nutrition")}/>
           )}
           {tab==="programme"&&(
             <TabProgramme plan={currentPlan} profile={profile} done={done}
@@ -1958,7 +2124,7 @@ Réponds UNIQUEMENT en JSON :
               />
           )}
           {tab==="nutrition"&&(
-            <TabNutrition plan={currentPlan}/>
+            <TabNutrition plan={currentPlan} ration={ration} profile={fullProfile} onKcal={updateKcal}/>
           )}
           {tab==="conseils"&&(
             <TabConseils plan={currentPlan} profile={profile}/>
@@ -1973,7 +2139,7 @@ Réponds UNIQUEMENT en JSON :
               doneHistory={doneHistory} weights={weights}/>
           )}
           {tab==="veto"&&(
-            <TabVeto profile={profile} plan={currentPlan} weights={weights}/>
+            <TabVeto profile={profile} plan={currentPlan} weights={weights} ration={ration}/>
           )}
         </div>
       </div>
@@ -2074,7 +2240,7 @@ function AccountScreen({ user, dogs, onBack, onAddDog, onSignOut, onDeleteAccoun
           </button>
         ) : (
           <div className="acct-delete-confirm">
-            Êtes-vous sûr ? Cette action est irréversible et supprimera tous vos chiens et données.
+            Tu es sûr ? Cette action est irréversible et supprimera tous tes chiens et leurs données.
             <div style={{display:"flex",gap:8,marginTop:12,justifyContent:"center"}}>
               <button className="btn btn-ghost btn-sm" onClick={()=>setDeleteConfirm(false)}>Annuler</button>
               <button className="btn btn-red btn-sm" onClick={onDeleteAccount}>Confirmer la suppression</button>
@@ -2289,6 +2455,8 @@ function supabaseRowToProfile(r) {
     gender: r.gender,
     weight: r.current_weight,
     idealWeight: r.ideal_weight,
+    neutered: r.neutered,
+    kcal: r.kibble_kcal,
     initialWeight: r.initial_weight,
     activity: r.activity_level,
     pathologies: r.pathologies,
@@ -2307,6 +2475,8 @@ function dogToSupabaseRow(userId, profile, plan) {
     gender: profile.gender || null,
     current_weight: profile.weight ? Number(profile.weight) : null,
     ideal_weight: profile.idealWeight ? Number(profile.idealWeight) : null,
+    neutered: typeof profile.neutered === 'boolean' ? profile.neutered : null,
+    kibble_kcal: Number(profile.kcal) > 0 ? Number(profile.kcal) : null,
     initial_weight: profile.weight ? Number(profile.weight) : null,
     activity_level: profile.activity || null,
     pathologies: profile.pathologies || null,
@@ -2753,8 +2923,8 @@ export default function App() {
         {scr==="generating"&&(
           <div className="ld">
             <div className="ld-spinner"/>
-            <div className="lt">Création de votre programme en cours...</div>
-            <p className="ls">Bienvenue ! On génère le plan personnalisé de votre chien.</p>
+            <div className="lt">Création de ton programme en cours...</div>
+            <p className="ls">Bienvenue ! On génère le plan personnalisé de ton chien.</p>
             <div className="ld-countdown">Environ 30 secondes...</div>
           </div>
         )}
