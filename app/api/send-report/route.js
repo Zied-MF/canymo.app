@@ -14,7 +14,7 @@ function escapeHtml(s) {
 
 export async function POST(request) {
   // Réservé aux utilisateurs connectés, 5 envois par jour au maximum
-  const auth = await requireUser(request, { kind: 'send-report', maxPerDay: 5 });
+  const auth = await requireUser(request, { kind: 'send-report', maxPerDay: 5, anonMaxPerDay: 0 });
   if (auth.error) return auth.error;
 
   try {
