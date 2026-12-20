@@ -632,20 +632,28 @@ RÈGLES STRICTES — respecter sans exception :
    - Si pluie ou orage : proposer une alternative indoor concrète pour ce jour précis
    - Si beau temps et température idéale (15-25°C) : profiter pour augmenter légèrement la durée
 
+LONGUEUR — impératif pour que la réponse ne soit pas coupée :
+- "activity" : 2 phrases maximum (300 caractères au plus) ;
+- "breed_note" : 1 phrase (150 caractères au plus) ;
+- "breed_tips" : exactement 3 conseils de 2 phrases maximum chacun ;
+- "nutrition.note" : 1 phrase.
+
 Réponds UNIQUEMENT en JSON valide :
 {"weekly_plan":[{"day":"Lundi","activity":"...","duration_min":25,"intensity":2,"is_rest":false,"breed_note":"..."}],"nutrition":{"daily_calories":1350,"recommended_ration_g":280,"current_ration_g":${d.ration||0},"reduction_pct":15,"treats_max_per_day":2,"water_ml":800,"note":"..."},"breed_tips":["conseil 1","conseil 2","conseil 3"],"weekly_goal":"Objectif semaine 1","estimated_weeks":12}`;
 
   const res = await authFetch("/api/chat",{
     method:"POST",
     headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({model:"claude-sonnet-5-5",max_tokens:5000,messages:[{role:"user",content:prompt}]})
+    body:JSON.stringify({max_tokens:12000,messages:[{role:"user",content:prompt}]})
   });
-  if(!res.ok) throw new Error("Erreur API "+res.status);
+  if(!res.ok) throw new Error(res.status===429 ? "Limite d'essais atteinte pour aujourd'hui, réessaie demain." : "Le programme n'a pas pu être généré. Réessaie dans un instant.");
   const data = await res.json();
   const txt = data.content?.map(b=>b.text||"").join("")||"";
-  console.log("[chat] réponse brute Claude :", txt);
+  console.log("[chat] réponse brute Claude :", data.stop_reason, txt.length, "caractères");
   const plan = parsePlan(txt);
-  if(!plan) throw new Error("Format invalide — voir console pour la réponse brute");
+  if(!plan) throw new Error(data.stop_reason==="max_tokens"
+    ? "La génération a été interrompue. Réessaie, ça prend une trentaine de secondes."
+    : "Le programme reçu est incomplet. Réessaie dans un instant.");
   // Les chiffres de ration viennent de la formule, pas de l'IA
   if (calc) {
     plan.nutrition = {
@@ -2103,13 +2111,14 @@ Le propriétaire n'a pu faire que ${doneCount}/7 activités.
 Génère un programme adapté de 7 jours plus léger et progressif.
 Objectifs : ${(profile.goals||[]).join(", ")}
 Disponibilité : ${profile.time} min/j
+Sois bref : "activity" en 2 phrases maximum, "breed_note" en 1 phrase, 2 "breed_tips" courts.
 Réponds UNIQUEMENT en JSON :
 {"weekly_plan":[{"day":"Lundi","activity":"...","duration_min":20,"intensity":1,"is_rest":false,"breed_note":"..."}],"nutrition":{"daily_calories":1300,"recommended_ration_g":260,"current_ration_g":0,"reduction_pct":10,"treats_max_per_day":2,"water_ml":800,"note":"..."},"breed_tips":["reprends progressivement","sois patient"],"weekly_goal":"Semaine de reprise douce","estimated_weeks":14}`;
 
     try {
       const res=await authFetch("/api/chat",{
         method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({purpose:"hard-week",max_tokens:800,messages:[{role:"user",content:prompt}]})
+        body:JSON.stringify({purpose:"hard-week",max_tokens:10000,messages:[{role:"user",content:prompt}]})
       });
       const data=await res.json().catch(()=>({}));
       if(!res.ok) return data.error||"Impossible d'adapter le programme pour le moment.";
