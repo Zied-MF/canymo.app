@@ -2,6 +2,16 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { supabase } from '../lib/supabase';
 import { computeRation, rationForProfile, goalFromProfile } from '../lib/ration';
+import { House, Footprints, Utensils, Scale, Menu, Lightbulb, ChartLine, Trophy, Stethoscope, PawPrint,
+  Building2, Trees, Sofa, Dumbbell, Target, Brain, Bone, Activity, Zap } from 'lucide-react';
+
+// Icône : composant lucide (trait fin, comme sur le site) ou texte en repli
+function Ico({ i, size = 22 }) {
+  if (!i) return null;
+  if (typeof i === 'string') return i;
+  const C = i;
+  return <C size={size} strokeWidth={1.8} aria-hidden="true"/>;
+}
 
 // ─── CONSTANTS ──────────────────────────────────────────────────────────────
 const BREEDS = {
@@ -30,16 +40,16 @@ const ACTIVITY_FROM_CALC = { faible:"Sédentaire", normale:"Modéré", elevee:"A
 const GOAL_FROM_CALC = { perdre:"Perte de poids", maintenir:"Maintien du poids", prendre:"Prise de poids" };
 
 const ACTS=[
-  {v:"Sédentaire",icon:"😴",title:"Très peu d'exercice",tip:"Sort à peine pour ses besoins. Peu ou pas de jeux, presque pas de vraies balades.",ex:["Moins de 20 min/jour","Sort surtout pour faire ses besoins","Peu ou pas de jeux"]},
-  {v:"Modéré",icon:"🚶",title:"Quelques balades",tip:"Balades de 15-30 min sans intensité particulière. Le chien bouge mais n'est pas vraiment sportif.",ex:["1 à 2 balades de 15-30 min/jour","Quelques sessions de jeux","Actif mais sans programme régulier"]},
-  {v:"Actif",icon:"🏃",title:"Exercice régulier",tip:"Plus de 45 min d'activité intense/jour : jogging, fetch, agility... Plein d'énergie, bien musclé.",ex:["Plus de 45 min d'activité/jour","Jogging, fetch, agility, natation...","Niveau d'énergie élevé"]},
+  {v:"Sédentaire",icon:Sofa,title:"Très peu d'exercice",tip:"Sort à peine pour ses besoins. Peu ou pas de jeux, presque pas de vraies balades.",ex:["Moins de 20 min/jour","Sort surtout pour faire ses besoins","Peu ou pas de jeux"]},
+  {v:"Modéré",icon:Footprints,title:"Quelques balades",tip:"Balades de 15-30 min sans intensité particulière. Le chien bouge mais n'est pas vraiment sportif.",ex:["1 à 2 balades de 15-30 min/jour","Quelques sessions de jeux","Actif mais sans programme régulier"]},
+  {v:"Actif",icon:Zap,title:"Exercice régulier",tip:"Plus de 45 min d'activité intense/jour : jogging, fetch, agility... Plein d'énergie, bien musclé.",ex:["Plus de 45 min d'activité/jour","Jogging, fetch, agility, natation...","Niveau d'énergie élevé"]},
 ];
 const GOALS=[
-  {v:"Perte de poids",icon:"⚖️",desc:"Retrouver un poids idéal progressivement"},
-  {v:"Maintien du poids",icon:"🎯",desc:"Rester dans la bonne fourchette"},
-  {v:"Remise en forme",icon:"💪",desc:"Améliorer l'endurance et la musculature"},
-  {v:"Stimulation mentale",icon:"🧠",desc:"Réduire l'anxiété et l'ennui"},
-  {v:"Prise de poids",icon:"🍖",desc:"Atteindre un poids idéal en augmentant la masse musculaire"},
+  {v:"Perte de poids",icon:Scale,desc:"Retrouver un poids idéal progressivement"},
+  {v:"Maintien du poids",icon:Target,desc:"Rester dans la bonne fourchette"},
+  {v:"Remise en forme",icon:Dumbbell,desc:"Améliorer l'endurance et la musculature"},
+  {v:"Stimulation mentale",icon:Brain,desc:"Réduire l'anxiété et l'ennui"},
+  {v:"Prise de poids",icon:Bone,desc:"Atteindre un poids idéal en augmentant la masse musculaire"},
 ];
 const DAYS=["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
 const DAYS_SHORT=["L","M","M","J","V","S","D"];
@@ -47,7 +57,6 @@ const DAYS_SHORT=["L","M","M","J","V","S","D"];
 
 // ─── STYLES ─────────────────────────────────────────────────────────────────
 const CSS = `
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,700;0,900;1,700&family=DM+Sans:wght@400;500;600&display=swap');
 *{box-sizing:border-box;margin:0;padding:0}
 :root{
   --a:#C9A84C;--ap:#F7F0DD;--al:#D8B95F;
@@ -123,14 +132,14 @@ button,input,select,textarea{font-family:inherit}
 .oc:hover{border-color:var(--al);background:var(--ap)}
 .oc.sel{border-color:var(--a);background:var(--ap);box-shadow:0 0 0 3px rgba(232,130,12,.1)}
 .oc.msel{border-color:var(--gm);background:var(--gl);box-shadow:0 0 0 3px rgba(45,100,68,.1)}
-.oi{font-size:19px;flex-shrink:0;margin-top:1px}
+.oi{font-size:19px;flex-shrink:0;margin-top:1px;color:var(--g);display:flex}
 .ot{font-size:13px;font-weight:700;color:var(--tx)}
 .od{font-size:11px;color:var(--ts);margin-top:2px;line-height:1.4}
 .ac{background:#fff;border:2px solid var(--cd);border-radius:12px;padding:13px 15px;cursor:pointer;transition:all .2s;margin-bottom:9px}
 .ac:hover{border-color:var(--al);background:var(--ap)}
 .ac.sel{border-color:var(--a);background:var(--ap)}
 .ah{display:flex;align-items:center;gap:9px;margin-bottom:7px}
-.ai{font-size:19px}
+.ai{font-size:19px;color:var(--g);display:flex;justify-content:center}
 .at{font-size:13px;font-weight:700;color:var(--tx);flex:1}
 .aex{font-size:11px;color:var(--ts);display:flex;gap:5px;margin-bottom:3px;line-height:1.4}
 .tip{position:relative;display:inline-flex;align-items:center}
@@ -234,21 +243,27 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;heigh
 /* ADD DOG BANNER */
 .add-dog-banner{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #E5E7EB;padding:14px 22px;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;font-size:13px;font-weight:600;color:#2D6444;box-shadow:0 -2px 10px rgba(0,0,0,.06);transition:background .2s;z-index:100}
 .add-dog-banner:hover{background:#F0FDF4}
+.save-banner{background:#FFFAF4;border:1.5px solid #C9A84C;border-radius:14px;padding:14px 16px;margin:12px 16px 0}
+.sb-title{font-family:'Fraunces',serif;font-size:17px;font-weight:800;color:#1C3D2A;margin-bottom:4px}
+.sb-sub{font-size:13px;color:#6B7280;line-height:1.5;margin-bottom:12px}
+.sb-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sb-actions .google-btn{width:auto;flex:1;min-width:180px}
+.sb-msg{font-size:13px;color:#92400E;margin-top:10px;line-height:1.5}
 .tabbar{position:fixed;bottom:0;left:0;right:0;z-index:200;display:flex;background:#fff;border-top:1px solid #E5E7EB;box-shadow:0 -2px 10px rgba(0,0,0,.06);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
 .tb-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:none;cursor:pointer;padding:4px 0;color:var(--ts);font-size:11px;font-weight:600}
-.tb-item .tb-icon{font-size:20px;line-height:1.2;filter:grayscale(1);opacity:.6}
+.tb-item .tb-icon{display:flex;height:24px;align-items:center;opacity:.65}
 .tb-item.active{color:var(--g)}
-.tb-item.active .tb-icon{filter:none;opacity:1}
+.tb-item.active .tb-icon{opacity:1}
 
 /* LOADING SCREEN */
 .splash{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#FFFAF4;gap:18px}
 .splash-logo{font-family:'Fraunces',serif;font-size:36px;font-weight:900;color:#1C3D2A}
-.splash-logo em{color:#E8820C;font-style:italic}
+.splash-logo em{color:#C9A84C;font-style:italic}
 .splash-sub{font-size:14px;color:#9A8070}
 
 /* WELCOME SCREEN */
 .welcome{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 24px;background:#FFFAF4;text-align:center}
-.welcome-icon{font-size:64px;margin-bottom:16px}
+.welcome-icon{color:#1C3D2A;margin-bottom:16px;display:flex;justify-content:center}
 .welcome-title{font-family:'Fraunces',serif;font-size:30px;font-weight:900;color:#1C3D2A;margin-bottom:10px;line-height:1.15}
 .welcome-sub{font-size:16px;color:#6B7280;margin-bottom:40px;max-width:300px;line-height:1.6}
 .welcome-btns{width:100%;max-width:320px;display:flex;flex-direction:column;gap:14px}
@@ -353,7 +368,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;heigh
 .dtab{display:flex;align-items:center;gap:14px;padding:13px 16px;border-radius:12px;border:none;background:transparent;cursor:pointer;font-family:'DM Sans',sans-serif;font-size:15px;font-weight:500;color:var(--tx);transition:all .2s;text-align:left;width:100%}
 .dtab:hover{background:var(--gl);color:var(--gm)}
 .dtab.active{background:var(--gl);color:var(--g);font-weight:700}
-.dtab-icon{font-size:20px;flex-shrink:0}
+.dtab-icon{font-size:20px;flex-shrink:0;display:flex}
 .drawer-footer{padding:16px 20px;border-top:1px solid var(--cd)}
 
 /* PLAN VIEW */
@@ -754,7 +769,7 @@ function HomeView({ plan, profile, done, currentWeek, user, userName, onAccount,
   const totalDays = plan.weekly_plan?.length || 7;
   const doneCount = Object.values(done).filter(Boolean).length;
   const todayPlan = plan.weekly_plan?.[dayIdx];
-  const userInitial = userName ? userName[0].toUpperCase() : (user?.email||"?")[0].toUpperCase();
+  const userInitial = userName ? userName[0].toUpperCase() : (user?.email||profile?.name||"?")[0].toUpperCase();
 
   const rawConseils = todayPlan?.breed_note || "";
   const conseilBullets = rawConseils.length > 0
@@ -898,6 +913,8 @@ function TabProgramme({ plan, profile, done, onToggle, onHardWeek }) {
   const todayIdx = new Date().getDay();
   const dayIdx = todayIdx === 0 ? 6 : todayIdx - 1;
   const [selectedDay, setSelectedDay] = useState(dayIdx);
+  const [hwBusy, setHwBusy] = useState(false);
+  const [hwMsg, setHwMsg] = useState("");
 
   const handleSelectDay = (i) => {
     setSelectedDay(i);
@@ -958,9 +975,10 @@ function TabProgramme({ plan, profile, done, onToggle, onHardWeek }) {
       )}
 
       <div className="hw-card">
-        <div className="hw-title">😓 Semaine difficile ?</div>
-        <div className="hw-sub">Tu n'as pas pu sortir cette semaine ? Canymo va adapter le programme.</div>
-        <button className="btn hw-btn btn-sm" onClick={onHardWeek}>🔄 Adapter</button>
+        <div className="hw-title">Semaine difficile ?</div>
+        <div className="hw-sub">Tu n'as pas pu sortir cette semaine ? Canymo allège le programme (une fois tous les 7 jours).</div>
+        <button className="btn hw-btn btn-sm" disabled={hwBusy} onClick={async()=>{setHwBusy(true);setHwMsg("");const r=await onHardWeek();setHwBusy(false);setHwMsg(r==="ok"?"Programme allégé pour cette semaine.":(r||""));}}>{hwBusy?"Adaptation en cours...":"Adapter le programme"}</button>
+        {hwMsg&&<div className="hw-sub" style={{marginTop:8}}>{hwMsg}</div>}
       </div>
     </div>
   );
@@ -1349,7 +1367,7 @@ function Onboarding({ onComplete, existingDogs = [], user = null }) {
   const [authLoading, setAuthLoading] = useState(false);
   const isSecondDog = existingDogs.length > 0 && !!user;
   const ownerData = existingDogs[0]?.profile || {};
-  const totalOBSteps = isSecondDog ? 8 : 10;
+  const totalOBSteps = isSecondDog ? 8 : 9;
   const displayStep = s => isSecondDog && s >= 6 ? s - 1 : s;
 
   const [d, setD] = useState(()=>{
@@ -1394,9 +1412,9 @@ function Onboarding({ onComplete, existingDogs = [], user = null }) {
     }
   };
   const housings=[
-    {v:"Appartement sans jardin",icon:"🏢",desc:"Accès extérieur limité"},
-    {v:"Appartement avec terrasse",icon:"🌿",desc:"Petit espace extérieur"},
-    {v:"Maison avec jardin",icon:"🏡",desc:"Espace extérieur disponible"},
+    {v:"Appartement sans jardin",icon:Building2,desc:"Accès extérieur limité"},
+    {v:"Appartement avec terrasse",icon:Trees,desc:"Petit espace extérieur"},
+    {v:"Maison avec jardin",icon:House,desc:"Espace extérieur disponible"},
   ];
   const pct=[0,11,22,33,44,56,67,78,89,100,100];
 
@@ -1454,6 +1472,20 @@ function Onboarding({ onComplete, existingDogs = [], user = null }) {
     }
   };
 
+  // Pas de compte obligatoire : on crée une session anonyme Supabase, l'utilisateur
+  // voit son programme tout de suite et pourra le sauvegarder ensuite (Google ou e-mail).
+  // Si la connexion anonyme est désactivée dans Supabase, on revient à l'étape compte.
+  const startProgram = async () => {
+    setErr("");
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.user) { generate(); return; }
+    const { error } = await supabase.auth.signInAnonymously();
+    if (!error) { generate(); return; }
+    console.warn('[Onboarding] Connexion anonyme indisponible :', error.message);
+    localStorage.setItem('canymo_pending_dog', JSON.stringify({...d, created_at: new Date().toISOString()}));
+    go(10);
+  };
+
   const generate = async () => {
     setLoading(true); setErr("");
     const msgs=[
@@ -1478,21 +1510,31 @@ function Onboarding({ onComplete, existingDogs = [], user = null }) {
     }
   };
 
-  if (loading) return (
-    <div className="ld">
-      <div className="ld-spinner"/>
-      <div className="lt">Création du programme personnalisé de {d.name}...</div>
-      <p className="ls">{loadMsg}</p>
-      <div className="ld-countdown">
-        {countdown > 0 ? `Environ ${countdown} seconde${countdown>1?"s":""} restante${countdown>1?"s":""}` : "Presque terminé..."}
+  if (loading) {
+    const r = rationForProfile(d, [], idealOf(d));
+    return (
+      <div className="ld">
+        <div className="ld-spinner"/>
+        <div className="lt">Création du programme personnalisé de {d.name}...</div>
+        <p className="ls">{loadMsg}</p>
+        <div className="ld-countdown">
+          {countdown > 0 ? `Environ ${countdown} seconde${countdown>1?"s":""} restante${countdown>1?"s":""}` : "Presque terminé..."}
+        </div>
+        {r&&(
+          <div className="ration-preview" style={{marginTop:26,maxWidth:340,textAlign:"left"}}>
+            <div className="rp-lbl">En attendant : la ration de {d.name}</div>
+            <div className="rp-val">{r.grams} g <span>de croquettes par jour</span></div>
+            <div className="rp-sub">Soit environ {r.gramsPerMeal} g par repas en deux repas. Les friandises ne doivent pas dépasser 10 % des calories de la journée. Pèse {d.name} une fois par semaine : Canymo ajuste la ration selon sa courbe.</div>
+          </div>
+        )}
       </div>
-    </div>
-  );
+    );
+  }
 
   return (
     <div className="ob">
       <div className="ob-prog">
-        <div className="ob-prog-lbl">Étape {displayStep(step)} sur {totalOBSteps}</div>
+        <div className="ob-prog-lbl">{step>totalOBSteps?"Dernière étape":`Étape ${displayStep(step)} sur ${totalOBSteps}`}</div>
         <div className="pbar"><div className="pfill" style={{width:`${pct[step]||0}%`}}/></div>
       </div>
 
@@ -1631,7 +1673,7 @@ function Onboarding({ onComplete, existingDogs = [], user = null }) {
         <div className="opts">
           {housings.map(h=>(
             <div key={h.v} className={`oc${d.housing===h.v?" sel":""}`} onClick={()=>upd({housing:h.v})}>
-              <span className="oi">{h.icon}</span>
+              <span className="oi"><Ico i={h.icon}/></span>
               <div><div className="ot">{h.v}</div><div className="od">{h.desc}</div></div>
             </div>
           ))}
@@ -1669,7 +1711,7 @@ function Onboarding({ onComplete, existingDogs = [], user = null }) {
         {ACTS.map(a=>(
           <div key={a.v} className={`ac${d.activity===a.v?" sel":""}`} onClick={()=>upd({activity:a.v})}>
             <div className="ah">
-              <span className="ai">{a.icon}</span>
+              <span className="ai"><Ico i={a.icon} size={26}/></span>
               <span className="at">{a.title}</span>
               <Tip text={a.tip}/>
             </div>
@@ -1699,7 +1741,7 @@ function Onboarding({ onComplete, existingDogs = [], user = null }) {
               <div key={g.v} className={`oc${sel?" msel":""}`} onClick={()=>toggleGoal(g.v)}
                 style={{flexDirection:"column",alignItems:"flex-start",position:"relative"}}>
                 {sel&&<div className="chk">✓</div>}
-                <span className="oi">{g.icon}</span>
+                <span className="oi"><Ico i={g.icon}/></span>
                 <div className="ot">{g.v}</div>
                 <div className="od">{g.desc}</div>
               </div>
@@ -1739,14 +1781,14 @@ function Onboarding({ onComplete, existingDogs = [], user = null }) {
         </div>
         <div className="snav">
           <button className="btn btn-ghost" onClick={()=>go(7)}>← Retour</button>
-          <button className="btn btn-g" onClick={()=>go(9)}>Continuer →</button>
+          <button className="btn btn-g" onClick={()=>go(9)}>{d.pathologies.trim()?"Continuer →":"Aucun, passer →"}</button>
         </div>
       </>}
 
       {step===9&&<>
         <div className="slbl">Étape {displayStep(9)} sur {totalOBSteps}</div>
         <div className="stitle">Nutrition actuelle</div>
-        <div className="ssub">Optionnel mais recommandé pour des conseils précis.</div>
+        <div className="ssub">Facultatif : tu peux passer et le compléter plus tard dans l'onglet Ration.</div>
         <div className="fg">
           <label className="flbl">Marque de croquettes</label>
           <input className="inp" placeholder="Ex: Royal Canin, Hills, Purina..." value={d.food} onChange={e=>upd({food:e.target.value})}/>
@@ -1760,22 +1802,16 @@ function Onboarding({ onComplete, existingDogs = [], user = null }) {
           <input className="inp" type="number" inputMode="decimal" placeholder="360 si tu ne sais pas" value={d.kcal} onChange={e=>upd({kcal:e.target.value})}/>
           <div className="hint">Sur le sac, cherche « énergie métabolisable ». Si elle est en kcal/kg, divise par 10.</div>
         </div>
-        <div className="an">🐾 <span>Canymo va générer le programme de {d.name} en quelques minutes.</span></div>
+        <div className="an"><Ico i={PawPrint} size={18}/> <span>Le programme de {d.name} s'affiche dans une trentaine de secondes, sans créer de compte.</span></div>
+        {err&&<div className="err">{err}</div>}
         <div className="snav">
           <button className="btn btn-ghost" onClick={()=>go(8)}>← Retour</button>
-          <button className="btn btn-g" onClick={()=>{
-            if (isSecondDog) {
-              generate();
-            } else {
-              localStorage.setItem('canymo_pending_dog', JSON.stringify({...d, created_at: new Date().toISOString()}));
-              go(10);
-            }
-          }}>Continuer →</button>
+          <button className="btn btn-g" onClick={startProgram}>Voir son programme →</button>
         </div>
       </>}
 
       {step===10&&<>
-        <div className="slbl">Étape 10 sur 10</div>
+        <div className="slbl">Dernière étape</div>
         <div className="stitle">Dernière étape avant le programme de {d.name} !</div>
         <div className="ssub">Crée ton compte pour retrouver ton programme sur tous tes appareils.</div>
         <div className="auth-tabs">
@@ -1825,6 +1861,85 @@ function Onboarding({ onComplete, existingDogs = [], user = null }) {
           </div>
         </>)}
       </>}
+    </div>
+  );
+}
+
+function GoogleLogo() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.31-8.16 2.31-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+    </svg>
+  );
+}
+
+// ─── SAUVEGARDE DU PROGRAMME (compte anonyme) ──────────────────────────────
+function SaveBanner({ user, dogName }) {
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState("");
+  const [pwd, setPwd] = useState("");
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  if (hidden || (!user?.is_anonymous && !saved)) return null;
+  if (saved) return (
+    <div className="save-banner"><div className="sb-title">Programme sauvegardé</div>
+      <div className="sb-sub">Tu peux te connecter avec {user?.email||"ton compte"} sur n'importe quel appareil.</div>
+      <button className="link-btn" onClick={()=>setHidden(true)}>Fermer</button></div>
+  );
+
+  const withGoogle = async () => {
+    setMsg("");
+    const { error } = await supabase.auth.linkIdentity({ provider: 'google', options: { redirectTo: window.location.origin } });
+    if (error) setMsg(/already|exists/i.test(error.message)
+      ? "Ce compte Google est déjà relié à un autre compte Canymo. Utilise une autre adresse."
+      : "La connexion Google n'est pas disponible pour le moment. Utilise ton e-mail.");
+  };
+
+  const withEmail = async () => {
+    if (!email.includes("@") || pwd.length < 6) { setMsg("Entre ton e-mail et un mot de passe de 6 caractères minimum."); return; }
+    setBusy(true); setMsg("");
+    const { data, error } = await supabase.auth.updateUser({ email });
+    if (error) {
+      setBusy(false);
+      setMsg(/already|registered|exists/i.test(error.message) ? "Cette adresse a déjà un compte Canymo. Utilise une autre adresse." : error.message);
+      return;
+    }
+    if (!data?.user?.email) {
+      setBusy(false);
+      setMsg("Clique sur le lien reçu par e-mail pour finaliser la sauvegarde.");
+      return;
+    }
+    const { error: pwdErr } = await supabase.auth.updateUser({ password: pwd });
+    setBusy(false);
+    if (pwdErr) { setMsg("Adresse enregistrée. Pour le mot de passe, utilise « Mot de passe oublié » à la prochaine connexion."); }
+    setSaved(true);
+  };
+
+  return (
+    <div className="save-banner">
+      <div className="sb-title">Sauvegarde le programme de {dogName}</div>
+      <div className="sb-sub">Pour le retrouver sur ton téléphone ou ton ordinateur, et recevoir le rappel de pesée du lundi.</div>
+      {!open ? (
+        <div>
+          <button className="google-btn" style={{marginBottom:8}} onClick={withGoogle}><GoogleLogo/>Continuer avec Google</button>
+          <div style={{textAlign:"center"}}><button className="link-btn" onClick={()=>setOpen(true)}>ou avec mon e-mail</button></div>
+        </div>
+      ) : (
+        <div>
+          <input className="inp" type="email" placeholder="ton@email.com" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} style={{marginBottom:8}}/>
+          <input className="inp" type="password" placeholder="Mot de passe (6 caractères minimum)" autoComplete="new-password" value={pwd} onChange={e=>setPwd(e.target.value)} style={{marginBottom:8}}/>
+          <div className="sb-actions">
+            <button className="btn btn-g btn-sm" onClick={withEmail} disabled={busy}>{busy?"...":"Sauvegarder"}</button>
+            <button className="btn btn-ghost btn-sm" onClick={()=>{setOpen(false);setMsg("");}}>Annuler</button>
+          </div>
+        </div>
+      )}
+      {msg&&<div className="sb-msg">{msg}</div>}
     </div>
   );
 }
@@ -1994,25 +2109,26 @@ Réponds UNIQUEMENT en JSON :
     try {
       const res=await authFetch("/api/chat",{
         method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({model:"claude-sonnet-5-5",max_tokens:800,messages:[{role:"user",content:prompt}]})
+        body:JSON.stringify({purpose:"hard-week",max_tokens:800,messages:[{role:"user",content:prompt}]})
       });
-      if(res.ok){
-        const data=await res.json();
-        const txt=data.content?.map(b=>b.text||"").join("")||"";
-        const newPlan=parsePlan(txt);
-        if(newPlan){setCurrentPlan(newPlan);setDone({});onPlanUpdate&&onPlanUpdate(newPlan);}
-      }
-    } catch {}
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok) return data.error||"Impossible d'adapter le programme pour le moment.";
+      const txt=data.content?.map(b=>b.text||"").join("")||"";
+      const newPlan=parsePlan(txt);
+      if(!newPlan) return "Impossible d'adapter le programme pour le moment.";
+      setCurrentPlan(newPlan);setDone({});onPlanUpdate&&onPlanUpdate(newPlan);
+      return "ok";
+    } catch { return "Impossible d'adapter le programme pour le moment."; }
   };
 
   const tabs=[
-    {k:null,  icon:"🏠",label:"Accueil"},
-    {k:"programme",icon:"🏃",label:"Programme"},
-    {k:"nutrition",icon:"🍗",label:"Nutrition"},
-    {k:"conseils", icon:"🧬",label:"Conseil"},
-    {k:"suivi",    icon:"📊",label:"Suivi"},
-    {k:"bilan",    icon:"🏆",label:"Bilan"},
-    {k:"veto",     icon:"🏥",label:"Véto"},
+    {k:null,  icon:House,label:"Accueil"},
+    {k:"programme",icon:Activity,label:"Programme"},
+    {k:"nutrition",icon:Utensils,label:"Ration"},
+    {k:"conseils", icon:Lightbulb,label:"Conseils"},
+    {k:"suivi",    icon:ChartLine,label:"Pesée et suivi"},
+    {k:"bilan",    icon:Trophy,label:"Bilan"},
+    {k:"veto",     icon:Stethoscope,label:"Véto"},
   ];
 
   const openDrawer  = () => setDrawerOpen(true);
@@ -2043,7 +2159,7 @@ Réponds UNIQUEMENT en JSON :
         <div className="drawer-nav">
           {tabs.map(t=>(
             <button key={t.k} className={`dtab${tab===t.k?" active":""}`} onClick={()=>selectTab(t.k)}>
-              <span className="dtab-icon">{t.icon}</span>
+              <span className="dtab-icon"><Ico i={t.icon} size={20}/></span>
               {t.label}
             </button>
           ))}
@@ -2085,19 +2201,21 @@ Réponds UNIQUEMENT en JSON :
       {/* Barre d'onglets en bas d'écran : les sections les plus utilisées à un pouce */}
       <nav className="tabbar" aria-label="Navigation principale">
         {[
-          {k:null,icon:"🏠",label:"Accueil"},
-          {k:"programme",icon:"🏃",label:"Programme"},
-          {k:"nutrition",icon:"🥣",label:"Ration"},
-          {k:"suivi",icon:"⚖️",label:"Pesée"},
+          {k:null,icon:House,label:"Accueil"},
+          {k:"programme",icon:Activity,label:"Programme"},
+          {k:"nutrition",icon:Utensils,label:"Ration"},
+          {k:"suivi",icon:Scale,label:"Pesée"},
         ].map(t=>(
           <button key={String(t.k)} className={`tb-item${tab===t.k?" active":""}`} onClick={()=>{setTab(t.k);closeDrawer();}}>
-            <span className="tb-icon">{t.icon}</span><span className="tb-lbl">{t.label}</span>
+            <span className="tb-icon"><Ico i={t.icon}/></span><span className="tb-lbl">{t.label}</span>
           </button>
         ))}
         <button className={`tb-item${["conseils","bilan","veto"].includes(tab)?" active":""}`} onClick={openDrawer}>
-          <span className="tb-icon">☰</span><span className="tb-lbl">Plus</span>
+          <span className="tb-icon"><Ico i={Menu}/></span><span className="tb-lbl">Plus</span>
         </button>
       </nav>
+
+      <SaveBanner user={user} dogName={profile.name}/>
 
       {/* Next week ready banner */}
       {nextWeekInfo && (
@@ -2201,7 +2319,7 @@ function AccountScreen({ user, dogs, onBack, onAddDog, onSignOut, onDeleteAccoun
           </div>
           <div className="acct-row">
             <span className="acct-row-label">Email</span>
-            <span className="acct-row-val muted">{user?.email||"—"}</span>
+            <span className="acct-row-val muted">{user?.email||(user?.is_anonymous?"Non sauvegardé (voir l'accueil)":"—")}</span>
           </div>
         </div>
         {hasChanges&&(
@@ -2284,12 +2402,12 @@ function DogSelect({ dogs, onSelect, onAdd }) {
 function WelcomeScreen({ onStart, onLogin }) {
   return (
     <div className="welcome">
-      <div className="welcome-icon">🐾</div>
-      <div className="welcome-title">Bienvenue sur<br/>Can<em style={{color:"#E8820C",fontStyle:"italic"}}>ymo</em></div>
+      <div className="welcome-icon"><Ico i={PawPrint} size={56}/></div>
+      <div className="welcome-title">Bienvenue sur<br/>Can<em style={{color:"#C9A84C",fontStyle:"italic"}}>ymo</em></div>
       <div className="welcome-sub">Le coaching bien-être personnalisé pour ton chien</div>
       <div className="welcome-btns">
         <button className="welcome-btn-primary" onClick={onStart}>
-          Créer le programme de mon chien 🐾
+          Créer son programme
         </button>
         <button className="welcome-btn-secondary" onClick={onLogin}>
           J'ai déjà un compte
@@ -2298,10 +2416,10 @@ function WelcomeScreen({ onStart, onLogin }) {
       {/* Same labels and sources as canymo.com */}
       <div className="stats" style={{marginTop:40}}>
         <div style={{maxWidth:150}}><div className="sn">59%</div><div className="sl">des chiens examinés par un vétérinaire aux États-Unis sont en surpoids (APOP, 2022)</div></div>
-        <div style={{maxWidth:150}}><div className="sn">Toutes</div><div className="sl">les races sont prises en charge, y compris les croisés</div></div>
         <div style={{maxWidth:150}}><div className="sn">2,5 ans</div><div className="sl">d'espérance de vie en moins, au maximum, pour un chien en surpoids (Univ. de Liverpool, 2019)</div></div>
       </div>
-      <div style={{fontSize:10,color:"var(--ts)",marginTop:-16,lineHeight:1.6}}>
+      <div style={{marginTop:-14,marginBottom:22,maxWidth:300,fontSize:13,color:"var(--ts)",lineHeight:1.5}}>Toutes les races sont prises en charge, y compris les croisés.</div>
+      <div style={{fontSize:10,color:"var(--ts)",lineHeight:1.6}}>
         Sources :{" "}
         <a href="https://petobesityprevention.org/2022-state-of-pet-obesity-report-summary" target="_blank" rel="noopener noreferrer" style={{color:"inherit",textDecoration:"underline"}}>APOP (2022)</a>
         {" · "}
@@ -2581,6 +2699,8 @@ export default function App() {
       console.log('[Auth event]', event, session?.user?.email ?? 'no session');
       // Filet de sécurité PKCE : si init() a fini sans session (race condition),
       // et que SIGNED_IN arrive ensuite (token exchange PKCE terminé), on relance le flux
+      if (event === 'USER_UPDATED' && session?.user) { setUser(session.user); return; }
+      if (event === 'SIGNED_IN' && session?.user?.is_anonymous) { setUser(session.user); return; }
       if (event === 'SIGNED_IN' && initDoneRef.current && session?.user) {
         console.log('[Auth] SIGNED_IN post-init → relance handleSignIn');
         handleSignIn(session.user);

@@ -1,8 +1,17 @@
 import "./globals.css";
+// Polices hébergées par l'app (aucun appel aux serveurs de Google Fonts)
+import "@fontsource/dm-sans/400.css";
+import "@fontsource/dm-sans/500.css";
+import "@fontsource/dm-sans/600.css";
+import "@fontsource/dm-sans/700.css";
+import "@fontsource/fraunces/700.css";
+import "@fontsource/fraunces/700-italic.css";
+import "@fontsource/fraunces/800.css";
+import "@fontsource/fraunces/900.css";
 
 export const metadata = {
   title: "Canymo — Coaching bien-être pour chiens",
-  description: "Programmes personnalisés pour la santé et le bien-être de votre chien",
+  description: "Programme personnalisé pour la santé et le bien-être de ton chien",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,

@@ -1,4 +1,4 @@
-import { requireUser } from '../../../lib/serverAuth'
+import { requireUser, consumeWindowQuota } from '../../../lib/serverAuth'
 
 // Modèle et limites fixés côté serveur : le navigateur ne peut pas les choisir.
 const MODEL = 'claude-sonnet-5-5'
@@ -7,7 +7,7 @@ const MAX_TOKENS = 12000
 const MAX_PROMPT_CHARS = 20000
 
 export async function POST(req) {
-  const auth = await requireUser(req, { kind: 'chat', maxPerDay: 30 })
+  const auth = await requireUser(req, { kind: 'chat', maxPerDay: 30, anonMaxPerDay: 6 })
   if (auth.error) return auth.error
 
   let body
@@ -19,6 +19,12 @@ export async function POST(req) {
     .slice(0, 6)
     .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_PROMPT_CHARS) }))
   if (!clean.length || clean[0].role !== 'user') return Response.json({ error: 'Message manquant' }, { status: 400 })
+
+  // « Semaine difficile » : une seule régénération tous les 7 jours
+  if (body?.purpose === 'hard-week') {
+    const limited = await consumeWindowQuota(auth.supabase, { kind: 'hard-week', max: 1, days: 7 })
+    if (limited) return limited
+  }
 
   const requested = Number(body?.max_tokens) || MIN_TOKENS
   const maxTokens = Math.min(Math.max(requested, MIN_TOKENS), MAX_TOKENS)
