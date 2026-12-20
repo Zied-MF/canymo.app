@@ -6,6 +6,9 @@ const MIN_TOKENS = 4000 // la réflexion du modèle compte dans max_tokens
 const MAX_TOKENS = 12000
 const MAX_PROMPT_CHARS = 20000
 
+// La génération d'un programme complet peut dépasser 60 s
+export const maxDuration = 120
+
 export async function POST(req) {
   const auth = await requireUser(req, { kind: 'chat', maxPerDay: 30, anonMaxPerDay: 6 })
   if (auth.error) return auth.error
